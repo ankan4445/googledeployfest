@@ -1,0 +1,63 @@
+steps:
+  # Build backend
+  - name: "gcr.io/cloud-builders/docker"
+    args:
+      - build
+      - -t
+      - gcr.io/$PROJECT_ID/deployfest-backend:$SHORT_SHA
+      - ./backend
+    id: build-backend
+
+  # Build frontend
+  - name: "gcr.io/cloud-builders/docker"
+    args:
+      - build
+      - -t
+      - gcr.io/$PROJECT_ID/deployfest-frontend:$SHORT_SHA
+      - ./frontend
+    id: build-frontend
+
+  # Push backend
+  - name: "gcr.io/cloud-builders/docker"
+    args: [push, "gcr.io/$PROJECT_ID/deployfest-backend:$SHORT_SHA"]
+    waitFor: [build-backend]
+
+  # Push frontend
+  - name: "gcr.io/cloud-builders/docker"
+    args: [push, "gcr.io/$PROJECT_ID/deployfest-frontend:$SHORT_SHA"]
+    waitFor: [build-frontend]
+
+  # Deploy backend to Cloud Run
+  - name: "gcr.io/google.com/cloudsdktool/cloud-sdk"
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - deployfest-backend
+      - --image=gcr.io/$PROJECT_ID/deployfest-backend:$SHORT_SHA
+      - --region=us-central1
+      - --platform=managed
+      - --allow-unauthenticated
+      - --set-env-vars=GCP_PROJECT_ID=$PROJECT_ID,GCP_LOCATION=us-central1
+    id: deploy-backend
+
+  # Deploy frontend to Cloud Run
+  - name: "gcr.io/google.com/cloudsdktool/cloud-sdk"
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - deployfest-frontend
+      - --image=gcr.io/$PROJECT_ID/deployfest-frontend:$SHORT_SHA
+      - --region=us-central1
+      - --platform=managed
+      - --allow-unauthenticated
+    id: deploy-frontend
+    waitFor: [deploy-backend]
+
+images:
+  - gcr.io/$PROJECT_ID/deployfest-backend:$SHORT_SHA
+  - gcr.io/$PROJECT_ID/deployfest-frontend:$SHORT_SHA
+
+options:
+  logging: CLOUD_LOGGING_ONLY
